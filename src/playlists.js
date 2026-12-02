@@ -1,4 +1,4 @@
-import { isTrack } from './preferences.js';
+import { restoreTracks } from './preferences.js';
 
 const storageKey = 'record-wall.playlists.v1';
 const legacyKey = 'record-wall.playlists';
@@ -9,7 +9,7 @@ export function readPlaylists() {
     if (!Array.isArray(saved)) return [];
     return saved.filter((playlist) =>
       typeof playlist?.id === 'string' && typeof playlist.name === 'string' && Array.isArray(playlist.tracks),
-    ).map((playlist) => ({ ...playlist, tracks: playlist.tracks.filter(isTrack) }));
+    ).map((playlist) => ({ ...playlist, tracks: restoreTracks(playlist.tracks) }));
   } catch {
     return [];
   }

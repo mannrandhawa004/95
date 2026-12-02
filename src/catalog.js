@@ -1,9 +1,7 @@
-import { covers } from './records.js';
+import { catalogRecordColor, covers } from './records.js';
 
 const storefront = 'IN';
-const coversByAppleId = new Map(
-  covers.filter((record) => record.apple).map((record) => [new URL(record.apple).searchParams.get('i'), record]),
-);
+const coversByAppleId = new Map(covers.filter((record) => record.catalogId).map((record) => [record.catalogId, record]));
 
 function normalize(text) {
   return text.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -47,19 +45,21 @@ export function matchesText(record, term) {
 function songRecord(track) {
   if (track.kind !== 'song' || !track.trackId || !track.trackName || !track.artistName) return null;
   const cover = coversByAppleId.get(String(track.trackId));
-  if (cover) return cover;
+  const image = catalogImage(track);
+  if (cover) return { ...cover, image };
   const apple = embedUrl(track.trackViewUrl, 'album');
   if (!apple) return null;
   return {
     id: `apple-${track.trackId}`,
+    catalogId: String(track.trackId),
     title: track.trackName,
     artist: track.artistName,
     artistId: track.artistId,
     album: track.collectionName,
     genre: track.primaryGenreName,
     year: track.releaseDate?.slice(0, 4),
-    image: track.artworkUrl100?.replace(/\/100x100bb\./, '/400x400bb.'),
-    color: '#534b64',
+    image,
+    color: catalogRecordColor(track.trackId),
     apple,
   };
 }
@@ -105,21 +105,55 @@ export async function relatedSongs(record, signal) {
 
 const artworkCache = new Map();
 
+function catalogImage(track) {
+  const value = track?.artworkUrl100 || track?.artworkUrl60;
+  return typeof value === 'string' && /^https?:\/\//i.test(value) ? value.replace(/^http:/i, 'https:') : undefined;
+}
+
+export function recordImage(record) {
+  const image = typeof record.image === 'string' ? record.image.trim() : '';
+  return image && !/^(?:[^:]*\/)?artwork\/cover-\d+\.jpg(?:[?#].*)?$/i.test(image) ? image : undefined;
+}
+
+export function artworkKey(record) {
+  const catalogId = record.catalogId || record.apple?.match(/[?&]i=(\d+)(?:&|$)/)?.[1];
+  return catalogId ? `apple-${catalogId}` : `${record.id}:${record.title}:${record.artist}`;
+}
+
+export async function loadWallArtwork(signal) {
+  const result = await requestCatalog('lookup', { id: [...coversByAppleId.keys()].join(',') }, signal);
+  return Object.fromEntries(result.flatMap((track) => {
+    const cover = coversByAppleId.get(String(track.trackId));
+    const image = catalogImage(track);
+    return cover && track.kind === 'song' && image ? [[artworkKey(cover), image]] : [];
+  }));
+}
+
+function artworkTitle(title) {
+  return normalize(title.replace(/\s*[([](?:feat\.?|ft\.?|from)\s[^\])]*[\])]\s*$/i, ''));
+}
+
 export async function findArtwork(record, signal) {
-  if (record.image) return record.image;
-  const key = `${record.title}::${record.artist}`.toLowerCase();
+  const image = recordImage(record);
+  if (image) return image;
+  const key = artworkKey(record);
   if (artworkCache.has(key)) return artworkCache.get(key);
-  const term = [record.title, record.artist].filter(Boolean).join(' ');
   try {
-    const results = await requestCatalog('search', { term, entity: 'song', limit: '5' }, signal);
-    const wantedTitle = normalize(record.title);
-    const wantedArtist = normalize(record.artist.split(/,|\s&\s/)[0]);
-    const match = results.find((track) => {
-      const title = normalize(track.trackName || '');
-      const artist = normalize(track.artistName || '');
-      return title.includes(wantedTitle) || wantedTitle.includes(title) || artist.includes(wantedArtist);
-    }) || results[0];
-    const artwork = match?.artworkUrl100?.replace(/\/100x100bb\./, '/600x600bb.') || null;
+    const id = key.startsWith('apple-') ? key.slice(6) : null;
+    const leadArtist = record.artist.split(/,|\s&\s/)[0];
+    const results = id
+      ? await requestCatalog('lookup', { id }, signal)
+      : await requestCatalog('search', { term: `${record.title} ${leadArtist}`, entity: 'song', limit: '12' }, signal);
+    const title = artworkTitle(record.title);
+    const artist = normalize(leadArtist);
+    const matches = results.filter((track) =>
+      track.kind === 'song' && catalogImage(track) && (id
+        ? String(track.trackId) === id
+        : Boolean(title && artist) && artworkTitle(track.trackName || '') === title &&
+          ` ${normalize(track.artistName || '')} `.includes(` ${artist} `)),
+    );
+    const match = matches.find((track) => String(track.releaseDate || '').startsWith(String(record.year))) ?? matches[0];
+    const artwork = catalogImage(match) ?? null;
     if (artwork) artworkCache.set(key, artwork);
     return artwork;
   } catch {

@@ -1,4 +1,7 @@
+import { catalogRecordColor, isYouTubeTrack } from './records.js';
+
 const storageKey = 'record-wall.preferences.v1';
+const searchHistoryLimit = 5;
 
 export const savedPanels = ['playlists', 'search', 'favorites', 'recent', 'queue', 'filters', 'shortcuts'];
 export const emptyFilters = { text: '', facets: [], favoritesOnly: false };
@@ -15,15 +18,43 @@ const defaults = {
   recent: [],
   queue: [],
   queueOrder: [],
+  searchHistory: [],
 };
 
 export function validTrackId(id) {
   return typeof id === 'string' && /^(?:cover-\d{1,2}|sleeve-\d{1,2}|apple-\d{1,16})$/.test(id);
 }
 
-export function isTrack(record) {
+function isTrack(record) {
   return validTrackId(record?.id) && typeof record.title === 'string' && typeof record.artist === 'string' &&
     typeof record.color === 'string' && /^#[\da-f]{6}$/i.test(record.color);
+}
+
+function restoredTrack(record) {
+  if (record.id.startsWith('apple-') && record.color === '#534b64') {
+    return { ...record, color: catalogRecordColor(record.id.slice(6)) };
+  }
+  return record;
+}
+
+export function restoreTracks(records) {
+  return Array.isArray(records) ? records.filter(isTrack).map(restoredTrack) : [];
+}
+
+export function cleanSearchTerm(value) {
+  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ').slice(0, 120).trimEnd() : '';
+}
+
+export function recentSearches(entries) {
+  if (!Array.isArray(entries)) return [];
+  const searches = new Map();
+  for (const value of entries) {
+    const term = cleanSearchTerm(value);
+    const key = term.toLowerCase();
+    if (term && !searches.has(key)) searches.set(key, term);
+    if (searches.size === searchHistoryLimit) break;
+  }
+  return [...searches.values()];
 }
 
 export function readPreferences() {
@@ -37,7 +68,7 @@ export function readPreferences() {
       video: saved.video === true,
       shuffle: saved.shuffle === true,
       repeat: ['off', 'all', 'one'].includes(saved.repeat) ? saved.repeat : 'off',
-      track: isTrack(saved.track) ? saved.track : null,
+      track: isTrack(saved.track) ? restoredTrack(saved.track) : null,
       panel: savedPanels.includes(saved.panel) ? saved.panel : null,
       filters: {
         text: typeof filters?.text === 'string' ? filters.text.slice(0, 120) : '',
@@ -45,10 +76,13 @@ export function readPreferences() {
           typeof value === 'string' && /^(genre|mood):.{1,80}$/.test(value)))] : [],
         favoritesOnly: filters?.favoritesOnly === true,
       },
-      favorites: Array.isArray(saved.favorites) ? saved.favorites.filter(isTrack) : [],
-      recent: Array.isArray(saved.recent) ? saved.recent.filter((entry) => isTrack(entry?.track) && Number.isFinite(entry.at)).slice(0, 20) : [],
-      queue: Array.isArray(saved.queue) ? saved.queue.filter(isTrack) : [],
-      queueOrder: Array.isArray(saved.queueOrder) ? saved.queueOrder.filter(isTrack) : [],
+      favorites: restoreTracks(saved.favorites),
+      recent: Array.isArray(saved.recent) ? saved.recent
+        .filter((entry) => isTrack(entry?.track) && Number.isFinite(entry.at))
+        .slice(0, 20).map((entry) => ({ ...entry, track: restoredTrack(entry.track) })) : [],
+      queue: restoreTracks(saved.queue),
+      queueOrder: restoreTracks(saved.queueOrder),
+      searchHistory: recentSearches(saved.searchHistory),
     };
   } catch {
     return defaults;
@@ -56,7 +90,15 @@ export function readPreferences() {
 }
 
 export function writePreferences(preferences) {
-  window.localStorage.setItem(storageKey, JSON.stringify(preferences));
+  const { track, favorites, queue, queueOrder, recent } = preferences;
+  window.localStorage.setItem(storageKey, JSON.stringify({
+    ...preferences,
+    track: isYouTubeTrack(track) ? null : track,
+    favorites: favorites.filter((item) => !isYouTubeTrack(item)),
+    queue: queue.filter((item) => !isYouTubeTrack(item)),
+    queueOrder: queueOrder.filter((item) => !isYouTubeTrack(item)),
+    recent: recent.filter((item) => !isYouTubeTrack(item.track)),
+  }));
 }
 
 export function trackUrl(id) {

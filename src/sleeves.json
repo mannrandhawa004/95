@@ -1,5 +1,5 @@
 [
-  { "title": "Kehndi Hundi Si", "artist": "Arjan Dhillon", "year": 2024, "color": "#3d6b8e", "genre": "Punjabi Pop", "mood": "Romantic" },
+  { "title": "Kehndi Hundi Si", "artist": "Arjan Dhillon", "year": 2024, "color": "#3d6b8e", "genre": "Punjabi Pop", "mood": "Romantic", "coverImgUrl" : " " },
   { "title": "Bai Bai", "artist": "Arjan Dhillon", "year": 2022, "color": "#8a5b3a", "genre": "Punjabi Hip-Hop", "mood": "Bold" },
   { "title": "My Fellas", "artist": "Arjan Dhillon", "year": 2022, "color": "#2f5d62", "genre": "Punjabi Hip-Hop", "mood": "Confident" },
   { "title": "25-25", "artist": "Arjan Dhillon", "year": 2021, "color": "#6b4f3a", "genre": "Punjabi Hip-Hop", "mood": "Bold" },

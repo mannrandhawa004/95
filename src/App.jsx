@@ -1,11 +1,13 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { findArtwork, lookupSong, matchesText } from './catalog.js';
-import { avatarImage, covers, recordInk, roomImage, shelf } from './records.js';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import Artwork, { ArtworkContext } from './Artwork.jsx';
+import { artworkKey, findArtwork, loadWallArtwork, lookupSong, matchesText, recordImage } from './catalog.js';
+import { covers, isYouTubeTrack, recordInk, roomImage, shelf } from './records.js';
 import Library from './Library.jsx';
 import Player from './Player.jsx';
 import { readPlaylists, writePlaylists } from './playlists.js';
-import { emptyFilters, readPreferences, savedPanels, trackUrl, validTrackId, writePreferences } from './preferences.js';
+import { emptyFilters, readPreferences, recentSearches, savedPanels, trackUrl, validTrackId, writePreferences } from './preferences.js';
 import { moveTrack, nextTrack, shuffleUpcoming } from './queue.js';
+import { subscribeToYouTube, youtubeConnected } from './youtube.js';
 
 const STAGE_WIDTH = 1600;
 const STAGE_HEIGHT = 893;
@@ -51,8 +53,7 @@ function Header() {
   return (
     <header id="hdr">
       <div className="me">
-        <img className="av" src={avatarImage} alt="" />
-        <span className="nm">Mann04</span>
+        <span className="nm">95</span>
       </div>
       <time className="clk" dateTime={now.toISOString()}>
         <span className="t">{clockTime.format(now)}</span>
@@ -63,25 +64,25 @@ function Header() {
 }
 
 function RecordFace({ record }) {
-  if (record.image) return <img src={record.image} alt="" draggable="false" />;
-
   return (
-    <span className={`plain pattern-${record.pattern}`} style={{ backgroundColor: record.color, color: recordInk(record.color) }}>
-      <span className="pa">{record.artist}</span>
-      <span className="py">{record.year}</span>
-      <span className="pt">{record.title}</span>
-    </span>
+    <Artwork record={record} fallback={
+      <span className={`plain pattern-${record.pattern ?? 0}`} style={{ backgroundColor: record.color, color: recordInk(record.color) }}>
+        <span className="pa">{record.artist}</span>
+        <span className="py">{record.year}</span>
+        <span className="pt">{record.title}</span>
+      </span>
+    } />
   );
 }
 
-function Shelf({ layout, selected, records, onSelect }) {
+function Shelf({ layout, selected, records, startAtBeginning, onSelect }) {
   const shelfRef = useRef(null);
   const contentWidth = records.length * SPINE_STEP;
 
   useEffect(() => {
     const scroller = shelfRef.current;
-    scroller.scrollLeft = Math.max(0, (contentWidth - scroller.clientWidth) / 2);
-  }, [contentWidth, layout.shelfWidth]);
+    scroller.scrollLeft = startAtBeginning ? 0 : Math.max(0, (contentWidth - scroller.clientWidth) / 2);
+  }, [contentWidth, layout.shelfWidth, startAtBeginning]);
 
   return (
     <div id="spines" ref={shelfRef} style={{ left: layout.shelfLeft, width: layout.shelfWidth }} aria-label="Record shelf" role="group">
@@ -126,32 +127,47 @@ export default function App() {
   const [playlists, setPlaylists] = useState(readPlaylists);
   const [storageAvailable, setStorageAvailable] = useState(true);
   const [artworks, setArtworks] = useState({});
+  const [wallLoading, setWallLoading] = useState(true);
+  const [wallView, setWallView] = useState(null);
+  const youtubeActive = useSyncExternalStore(subscribeToYouTube, youtubeConnected);
   const [dragOffset, setDragOffset] = useState(null);
   const drag = useRef(null);
   const lastWheel = useRef(-Infinity);
   const player = useRef(null);
   const routeRequest = useRef(null);
+  const collectionFocus = useRef(focusId);
   const pendingQueue = useRef([]);
   const queueOrder = useRef([]);
   const initial = useRef({ preferences, playlists });
+  const hadYouTube = useRef(youtubeActive);
   const selected = selection?.record;
+  const wallResults = wallView?.tracks;
   const { filters, favorites, recent, repeat, shuffle } = preferences;
   const likedIds = new Set(favorites.map((record) => record.id));
-  const filtering = Boolean(filters.text || filters.facets.length || filters.favoritesOnly);
-  const visibleShelf = filtering ? shelf.filter((record) =>
+  const filtering = !wallResults && Boolean(filters.text || filters.facets.length || filters.favoritesOnly);
+  const visibleShelf = wallResults ?? (filtering ? shelf.filter((record) =>
     matchesText(record, filters.text) && (!filters.favoritesOnly || likedIds.has(record.id)) &&
     ['genre', 'mood'].every((category) => {
       const values = filters.facets.filter((facet) => facet.startsWith(category + ':'));
       return !values.length || values.includes(category + ':' + record[category]);
     }),
-  ) : shelf;
-  const visibleCovers = filtering ? visibleShelf.filter((record) => record.image) : covers;
+  ) : shelf);
+  const visibleCovers = wallResults ?? (filtering ? visibleShelf.filter((record) => record.catalogId || recordImage(record)) : covers);
   const focus = Math.max(0, visibleCovers.findIndex((record) => record.id === focusId));
+  const needsArtwork = Boolean(selected && !recordImage(selected) && !artworks[artworkKey(selected)] &&
+    (!selected.catalogId || !wallLoading));
   const previousTrack = nextTrack(queue, selected?.id, -1, repeat === 'all');
   const followingTrack = nextTrack(queue, selected?.id, 1, repeat === 'all');
 
   function updatePreference(change) {
     setPreferences((current) => ({ ...current, ...change }));
+  }
+
+  function rememberSearch(term) {
+    setPreferences((current) => current.searchHistory[0] === term ? current : ({
+      ...current,
+      searchHistory: recentSearches([term, ...current.searchHistory]),
+    }));
   }
 
   function moveFocus(amount) {
@@ -160,7 +176,7 @@ export default function App() {
   }
 
   function activateRecord(record, play, showVideo) {
-    if (covers.some((cover) => cover.id === record.id)) setFocusId(record.id);
+    if (visibleCovers.some((cover) => cover.id === record.id)) setFocusId(record.id);
     setPlaying(false);
     setSelection((previous) => ({
       record,
@@ -179,7 +195,7 @@ export default function App() {
     }
     if (!inQueue) {
       const tracks = source ?? playlists.find((list) => list.id === playlistId)?.tracks ??
-        (covers.some((cover) => cover.id === record.id) ? visibleCovers : record.apple ? [record] : visibleShelf);
+        (visibleCovers.some((cover) => cover.id === record.id) ? visibleCovers : record.apple ? [record] : visibleShelf);
       const entries = new Map(tracks.map((item) => [item.id, item]));
       entries.set(record.id, record);
       for (const item of pendingQueue.current) entries.set(item.id, item);
@@ -211,7 +227,21 @@ export default function App() {
     setPanel(null);
   }
 
+  function showResultsOnWall(records, source) {
+    if (!wallResults) collectionFocus.current = visibleCovers[focus]?.id ?? focusId;
+    setWallView({ tracks: records, source });
+    setFocusId(records[0].id);
+    returnToWall();
+    setPanel(null);
+  }
+
+  function showCollection() {
+    setWallView(null);
+    setFocusId(collectionFocus.current);
+  }
+
   function openSave(track) {
+    if (isYouTubeTrack(track)) return;
     setPanel((current) => ({ name: 'save', track, back: ['search', 'related'].includes(current?.name) ? current.name : null }));
   }
 
@@ -240,6 +270,7 @@ export default function App() {
   }
 
   function toggleFavorite(record) {
+    if (isYouTubeTrack(record)) return;
     setPreferences((current) => ({
       ...current,
       favorites: current.favorites.some((item) => item.id === record.id)
@@ -276,6 +307,21 @@ export default function App() {
       list.id === id ? { ...list, tracks: list.tracks.filter((track) => track.id !== trackId) } : list,
     ));
   }
+
+  useEffect(() => {
+    if (!youtubeActive && hadYouTube.current) {
+      if (isYouTubeTrack(selected)) returnToWall();
+      if (wallResults?.some(isYouTubeTrack)) showCollection();
+      pendingQueue.current = pendingQueue.current.filter((track) => !isYouTubeTrack(track));
+      queueOrder.current = queueOrder.current.filter((track) => !isYouTubeTrack(track));
+      setQueue((current) => current.filter((track) => !isYouTubeTrack(track)));
+      setPreferences((current) => ({
+        ...current,
+        recent: current.recent.filter((item) => !isYouTubeTrack(item.track)),
+      }));
+    }
+    hadYouTube.current = youtubeActive;
+  }, [youtubeActive, selected, wallResults]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -321,7 +367,7 @@ export default function App() {
 
   useEffect(() => {
     if (!routeReady) return;
-    const url = trackUrl(selected?.id);
+    const url = trackUrl(isYouTubeTrack(selected) ? null : selected?.id);
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
   }, [routeReady, selected?.id]);
 
@@ -353,10 +399,9 @@ export default function App() {
     }
     const links = [];
     for (const [index, track] of upcoming.entries()) {
-      if (track.image) { const img = new Image(); img.src = track.image; }
+      const image = recordImage(track);
+      if (image) { const img = new Image(); img.src = image; }
       if (track.youtube) {
-        const img = new Image();
-        img.src = `https://i.ytimg.com/vi/${track.youtube}/hqdefault.jpg`;
         if (index === 0) {
           const link = document.createElement('link');
           link.rel = 'prefetch';
@@ -371,35 +416,27 @@ export default function App() {
   }, [selected, queue, repeat]);
 
   useEffect(() => {
-    const record = selected?.record;
-    if (!record?.id || record.image || artworks[record.id]) return;
+    if (!needsArtwork) return;
     const controller = new AbortController();
-    findArtwork(record, controller.signal).then((image) => {
+    const key = artworkKey(selected);
+    findArtwork(selected, controller.signal).then((image) => {
       if (controller.signal.aborted || !image) return;
-      setArtworks((current) => current[record.id] ? current : { ...current, [record.id]: image });
-      setSelection((current) => {
-        if (!current || current.record.id !== record.id || current.record.image) return current;
-        return { ...current, record: { ...current.record, image } };
-      });
+      setArtworks((current) => ({ ...current, [key]: image }));
     });
     return () => controller.abort();
-  }, [selected?.record?.id, selected?.record?.image, artworks]);
+  }, [selected, needsArtwork]);
 
   useEffect(() => {
-    const missing = shelf.filter((record) => !record.image && !artworks[record.id]);
-    if (!missing.length) return;
     const controller = new AbortController();
-    const queueItems = missing.slice(0, 12);
-    (async () => {
-      for (const record of queueItems) {
-        if (controller.signal.aborted) return;
-        const image = await findArtwork(record, controller.signal);
-        if (controller.signal.aborted || !image) continue;
-        setArtworks((current) => current[record.id] ? current : { ...current, [record.id]: image });
-      }
-    })();
+    loadWallArtwork(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setArtworks((current) => ({ ...current, ...result }));
+    }).catch(() => {
+      // The cover buttons still show the track name when artwork cannot be loaded.
+    }).finally(() => {
+      if (!controller.signal.aborted) setWallLoading(false);
+    });
     return () => controller.abort();
-  }, [artworks]);
+  }, []);
 
   useEffect(() => {
     try {
@@ -491,13 +528,15 @@ export default function App() {
     : { left: labelLeft, width: recordLeft - labelLeft - 20 };
 
   return (
+    <ArtworkContext.Provider value={artworks}>
     <main id="view" onWheel={onWheel}>
       <div id="stage" className={narrow ? 'narrow' : ''} style={{ transform: layout.transform }}>
         <img id="photo" src={roomImage} alt="" />
         <div className="ambient-glow" aria-hidden="true"
           style={{ '--record-glow': selected?.color ?? 'transparent', opacity: selected ? (playing ? 0.26 : 0.16) : 0 }} />
         <div id="shadow" />
-        <Shelf layout={layout} selected={selected} records={visibleShelf} onSelect={(record) => selectRecord(record)} />
+        <Shelf layout={layout} selected={selected} records={visibleShelf}
+          startAtBeginning={Boolean(wallResults?.some(isYouTubeTrack))} onSelect={(record) => selectRecord(record)} />
         <div id="wall" style={{ left: layout.left, top: layout.top, width: layout.wallWidth }}>
           <Header />
           <div id="tog" aria-label="View" role="group">
@@ -508,9 +547,15 @@ export default function App() {
           {!selected && (
             <>
               <div className="wall-tools">
-                <button className="library-button" type="button" aria-haspopup="dialog"
-                  onClick={() => setPanel({ name: 'filters' })}>Filter wall</button>
-                {filters.facets.map((facet) => (
+                {wallResults
+                  ? <button className="library-button" type="button" onClick={showCollection}>Back to collection</button>
+                  : <button className="library-button" type="button" aria-haspopup="dialog"
+                      onClick={() => setPanel({ name: 'filters' })}>Filter wall</button>}
+                {wallView?.source && (
+                  <a className="library-button youtube-wall-source" href={wallView.source.url}
+                    target="_blank" rel="noopener noreferrer">YouTube · {wallView.source.title}</a>
+                )}
+                {!wallResults && filters.facets.map((facet) => (
                   <button className="library-button filter-chip" type="button" key={facet}
                     aria-label={`Remove ${facet.split(':')[1]} filter`} aria-pressed="true"
                     onClick={() => updatePreference({ filters: { ...filters, facets: filters.facets.filter((item) => item !== facet) } })}>
@@ -519,7 +564,7 @@ export default function App() {
                 ))}
               </div>
               <div
-                id="strip" className={dragOffset !== null ? 'drag' : ''} role="group" aria-label="Album covers"
+                id="strip" className={dragOffset !== null ? 'drag' : ''} role="group" aria-label="Album covers" aria-busy={wallLoading && !wallResults}
                 onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}
                 onPointerCancel={endDrag} onPointerLeave={(event) => !drag.current?.moved && endDrag(event)}
               >
@@ -533,7 +578,11 @@ export default function App() {
                       aria-label={`Play ${record.title} by ${record.artist}`} tabIndex={index === focus ? 0 : -1}
                       onClick={() => selectRecord(record)}
                     >
-                      <img src={record.image} alt="" draggable="false" />
+                      <Artwork record={record} loading={Math.abs(distance) > 4 ? 'lazy' : undefined} fallback={
+                        <span className="wall-artwork-placeholder" style={{ color: recordInk(record.color) }}>
+                          <strong>{record.title}</strong><span>{record.artist}</span>
+                        </span>
+                      } />
                     </button>
                   );
                 })}
@@ -542,7 +591,7 @@ export default function App() {
                 {focused ? <><div className="ar">{focused.artist}</div><div>{focused.album || focused.title}</div><div className="yr">{focused.year}</div></>
                   : <div>{visibleShelf.length ? 'Matches are on the shelf.' : 'No records match these filters.'}</div>}
               </div>
-              {focused && (
+              {focused && !isYouTubeTrack(focused) && (
                 <button className="wall-favorite" type="button" aria-label="Favorite focused record"
                   aria-pressed={likedIds.has(focused.id)} onClick={() => toggleFavorite(focused)}>
                   {likedIds.has(focused.id) ? '♥' : '♡'}
@@ -595,11 +644,16 @@ export default function App() {
           onShowVideo={(value) => setSelection((current) => current ? { ...current, showVideo: value } : current)} />
       )}
       <Library panel={panel} onPanel={setPanel} playlists={playlists} storageAvailable={storageAvailable}
-        onPlay={playFromLibrary} onSave={openSave} onCreate={createPlaylist} onAdd={addToPlaylist} onRemove={removeFromPlaylist}
+        youtubeActive={youtubeActive}
+        searchHistory={preferences.searchHistory} onRememberSearch={rememberSearch}
+        onClearSearchHistory={() => updatePreference({ searchHistory: [] })}
+        onPlay={playFromLibrary} onShowOnWall={showResultsOnWall} onSave={openSave}
+        onCreate={createPlaylist} onAdd={addToPlaylist} onRemove={removeFromPlaylist}
         selected={selected} favorites={favorites} recent={recent} filters={filters} onFilters={(value) => updatePreference({ filters: value })}
         onFavorite={toggleFavorite} queue={queue} shuffle={shuffle} repeat={repeat} onShuffle={changeShuffle}
         onRepeat={(value) => updatePreference({ repeat: value })} onQueue={addToQueue} onRemoveQueued={removeFromQueue} onReorder={reorderQueue} />
       {notice && <p className="app-notice" role="status">{notice}</p>}
     </main>
+    </ArtworkContext.Provider>
   );
 }

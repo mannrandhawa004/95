@@ -3,7 +3,6 @@ import sleeves from './sleeves.json';
 const artRoot = import.meta.env.BASE_URL + 'artwork/';
 
 export const roomImage = artRoot + 'room.webp';
-export const avatarImage = artRoot + 'avatar.webp';
 
 const releases = [
   {
@@ -11,7 +10,9 @@ const releases = [
     artist: 'Arjan Dhillon',
     year: 2024,
     youtube: 'hGia1sD2lCI',
-    image: artRoot + 'cover-1.jpg',
+    catalogId: '1728064932',
+    artistId: 1426451834,
+    apple: 'https://embed.music.apple.com/in/album/glorious/1728064915?i=1728064932',
     color: '#1f4f45',
     genre: 'Punjabi Hip-Hop',
     mood: 'Confident',
@@ -20,7 +21,9 @@ const releases = [
     title: 'Brats',
     artist: 'Arjan Dhillon',
     year: 2024,
-    image: artRoot + 'cover-2.jpg',
+    catalogId: '1778860778',
+    artistId: 1426451834,
+    apple: 'https://embed.music.apple.com/in/album/brats/1778860540?i=1778860778',
     color: '#5a3f2a',
     genre: 'Punjabi Hip-Hop',
     mood: 'Bold',
@@ -30,7 +33,9 @@ const releases = [
     artist: 'Cheema Y & Gur Sidhu',
     year: 2024,
     youtube: 'nSstUsPpRUk',
-    image: artRoot + 'cover-3.jpg',
+    catalogId: '1760237984',
+    artistId: 1533522190,
+    apple: 'https://embed.music.apple.com/in/album/trump/1760237976?i=1760237984',
     color: '#2b4c7e',
     genre: 'Punjabi Hip-Hop',
     mood: 'Energetic',
@@ -40,7 +45,9 @@ const releases = [
     artist: 'Cheema Y, Gurlez Akhtar & Gur Sidhu',
     year: 2024,
     youtube: 'm-lwVG1Kax8',
-    image: artRoot + 'cover-4.jpg',
+    catalogId: '1741721509',
+    artistId: 1533522190,
+    apple: 'https://embed.music.apple.com/in/album/snap-feat-gurlez-akhtar/1741721033?i=1741721509',
     color: '#7a4a6a',
     genre: 'Punjabi Pop',
     mood: 'Groovy',
@@ -50,7 +57,9 @@ const releases = [
     artist: 'Navaan Sandhu & Bir',
     year: 2025,
     youtube: 'B-2BCSxnyHA',
-    image: artRoot + 'cover-5.jpg',
+    catalogId: '1839416338',
+    artistId: 1417482282,
+    apple: 'https://embed.music.apple.com/in/album/deewane-feat-bir/1839416070?i=1839416338',
     color: '#3b3f46',
     genre: 'Punjabi Pop',
     mood: 'Romantic',
@@ -59,7 +68,9 @@ const releases = [
     title: 'Hood Famous',
     artist: 'Navaan Sandhu',
     year: 2023,
-    image: artRoot + 'cover-6.jpg',
+    catalogId: '1838169602',
+    artistId: 1417482282,
+    apple: 'https://embed.music.apple.com/in/album/hood-famous/1838169601?i=1838169602',
     color: '#8b5e34',
     genre: 'Punjabi Hip-Hop',
     mood: 'Bold',
@@ -69,16 +80,20 @@ const releases = [
     artist: 'Amber & prodGK',
     year: 2025,
     youtube: 'NKqbRasvp7M',
-    image: artRoot + 'cover-7.jpg',
+    catalogId: '1855521584',
+    artistId: 1707257260,
+    apple: 'https://embed.music.apple.com/in/album/two-reasons/1855521583?i=1855521584',
     color: '#e26d9b',
     genre: 'Punjabi Pop',
     mood: 'Chill',
   },
   {
     title: 'Majhail',
-    artist: 'Prem Dhillon',
-    year: 2020,
-    image: artRoot + 'cover-8.jpg',
+    artist: 'Prem Dhillon & Rass',
+    year: 2024,
+    catalogId: '1784984575',
+    artistId: 1362328913,
+    apple: 'https://embed.music.apple.com/in/album/majhail/1784984522?i=1784984575',
     color: '#2f5d62',
     genre: 'Punjabi Hip-Hop',
     mood: 'Confident',
@@ -86,8 +101,10 @@ const releases = [
   {
     title: 'Busy Doin Nothin',
     artist: 'Prem Dhillon',
-    year: 2022,
-    image: artRoot + 'cover-9.jpg',
+    year: 2024,
+    catalogId: '1741651719',
+    artistId: 1362328913,
+    apple: 'https://embed.music.apple.com/in/album/busy-doin-nothin/1741651713?i=1741651719',
     color: '#6b4f3a',
     genre: 'Punjabi Hip-Hop',
     mood: 'Chill',
@@ -97,7 +114,9 @@ const releases = [
     artist: 'Harkirat Sangha & Starboy X',
     year: 2024,
     youtube: 'bUv-Rwoot6U',
-    image: artRoot + 'cover-10.jpg',
+    catalogId: '1747138635',
+    artistId: 1577721933,
+    apple: 'https://embed.music.apple.com/in/album/akhiyan/1747138632?i=1747138635',
     color: '#2c3e50',
     genre: 'Punjabi Pop',
     mood: 'Romantic',
@@ -107,7 +126,9 @@ const releases = [
     artist: 'Harkirat Sangha & Starboy X',
     year: 2025,
     youtube: 'Dl_n2_ekfN4',
-    image: artRoot + 'cover-11.jpg',
+    catalogId: '1846285672',
+    artistId: 1577721933,
+    apple: 'https://embed.music.apple.com/in/album/midnight-call/1846285369?i=1846285672',
     color: '#1b263b',
     genre: 'Punjabi Hip-Hop',
     mood: 'Chill',
@@ -117,7 +138,9 @@ const releases = [
     artist: 'Karan Aujla & Ikky',
     year: 2025,
     youtube: 'nkfXm1kpIZk',
-    image: artRoot + 'cover-12.jpg',
+    catalogId: '1829591983',
+    artistId: 914892130,
+    apple: 'https://embed.music.apple.com/in/album/for-a-reason/1829591921?i=1829591983',
     color: '#7b2d26',
     genre: 'Punjabi Pop',
     mood: 'Energetic',
@@ -127,7 +150,9 @@ const releases = [
     artist: 'Karan Aujla',
     year: 2024,
     youtube: 'LK7-_dgAVQE',
-    image: artRoot + 'cover-1.jpg',
+    catalogId: '1754562159',
+    artistId: 914892130,
+    apple: 'https://embed.music.apple.com/in/album/tauba-tauba-from-bad-newz/1754562143?i=1754562159',
     color: '#b85c38',
     genre: 'Punjabi Pop',
     mood: 'Energetic',
@@ -162,7 +187,7 @@ for (const [index, record] of covers.entries()) {
       genre: sleeve.genre,
       mood: sleeve.mood,
       youtube,
-      image: sleeve.image || (youtube ? `https://i.ytimg.com/vi/${youtube}/hqdefault.jpg` : undefined),
+      image: sleeve.coverImgUrl?.trim() || sleeve.image?.trim() || undefined,
     });
     sleeveIndex += 1;
   }
@@ -172,4 +197,22 @@ export function recordInk(color) {
   const rgb = Number.parseInt(color.slice(1), 16);
   const luminance = ((rgb >> 16) * 299 + ((rgb >> 8) & 255) * 587 + (rgb & 255) * 114) / 1000;
   return luminance < 150 ? '#f6f3ec' : '#17181c';
+}
+
+const catalogColors = [
+  '#28549e', '#a83d68', '#25715b', '#a74e28', '#67459b', '#196782',
+  '#a63d48', '#825a1d', '#426929', '#913b79', '#355d9c', '#a94a3d',
+  '#1f696c', '#74427b', '#596622', '#8e4c28', '#433b99',
+];
+
+export function catalogRecordColor(trackId) {
+  const suffix = String(trackId).slice(-8);
+  if (/^\d+$/.test(suffix)) return catalogColors[Number(suffix) % catalogColors.length];
+  let value = 0;
+  for (const character of suffix) value = (value * 31 + character.charCodeAt(0)) >>> 0;
+  return catalogColors[value % catalogColors.length];
+}
+
+export function isYouTubeTrack(record) {
+  return typeof record?.id === 'string' && record.id.startsWith('yt-');
 }

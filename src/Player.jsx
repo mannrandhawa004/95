@@ -1,5 +1,7 @@
 import React, { useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from 'react';
+import Artwork from './Artwork.jsx';
 import { findMusicVideo } from './catalog.js';
+import { isYouTubeTrack } from './records.js';
 
 let youtubeApi;
 
@@ -59,8 +61,9 @@ export default function Player({
   ref, record, play, showVideo, playing, onPlaying, onPlayback, onStep,
   canPrevious, canNext, volume, muted, repeat, onPreference, favorite, onFavorite, onPanel, onSave, onClose, onShowVideo,
 }) {
+  const imported = isYouTubeTrack(record);
   const [videoMode, setVideoMode] = useState(Boolean(play || showVideo));
-  const [videoVisible, setVideoVisible] = useState(Boolean(showVideo));
+  const [videoVisible, setVideoVisible] = useState(Boolean(showVideo || (play && imported)));
   const [autoplay, setAutoplay] = useState(Boolean(play));
   const [collapsed, setCollapsed] = useState(false);
   const [videoError, setVideoError] = useState(false);
@@ -117,7 +120,8 @@ export default function Player({
   function changeVideoMode(next, visible = next) {
     setVideoMode(next);
     setAutoplay(next);
-    if (next) setVideoVisible(visible);
+    if (imported) setVideoVisible(next);
+    else if (next) setVideoVisible(visible);
     if (next && catalogVideo?.failed) setCatalogVideo(null);
     setVideoError(false);
     setReady(false);
@@ -127,7 +131,8 @@ export default function Player({
 
   function switchMode() {
     if (videoVisible && hasVideo) {
-      setVideoVisible(false);
+      if (imported) changeVideoMode(false);
+      else setVideoVisible(false);
       onShowVideo?.(false);
       return;
     }
@@ -262,14 +267,14 @@ export default function Player({
         </div>
       )}
       <div className={`player-details ${showBanner ? 'player-banner' : ''}`} style={{ '--record-color': record.color }}>
-        {showBanner && record.image && <img className="player-art" src={record.image} alt="" />}
+        {showBanner && <Artwork className="player-art" record={record} size={160} />}
         <div className="player-track" aria-live="polite" aria-atomic="true">
           <strong>{record.title}</strong>
-          <span>{record.artist}</span>
+          <span>{imported && record.artist !== 'YouTube' ? `${record.artist} · YouTube` : record.artist}</span>
         </div>
-        <button className="player-icon player-heart" type="button" aria-label="Favorite track" aria-pressed={favorite} onClick={onFavorite}>
+        {!imported && <button className="player-icon player-heart" type="button" aria-label="Favorite track" aria-pressed={favorite} onClick={onFavorite}>
           <Icon name="heart" />
-        </button>
+        </button>}
         <button className="player-icon player-collapse" type="button" aria-label={collapsed ? 'Expand player' : 'Collapse player'}
           aria-expanded={!collapsed} onClick={toggleCollapse}><Icon name={collapsed ? 'expand' : 'collapse'} /></button>
         <button type="button" className="player-close" aria-label="Close player" onClick={onClose}><Icon name="close" /></button>
@@ -306,13 +311,11 @@ export default function Player({
           <button className="library-button player-secondary" type="button" onClick={switchMode}>
             {videoVisible && hasVideo ? 'Hide video' : 'Show video'}
           </button>
-          {!showBanner && <button className="library-button player-secondary" type="button" onClick={() => onSave(record)}>Add to playlist</button>}
+          <button className="library-button player-secondary" type="button" onClick={() => onPanel({ name: 'queue' })}>Queue</button>
+          {!imported && !showBanner && <button className="library-button player-secondary" type="button" onClick={() => onSave(record)}>Add to playlist</button>}
+          <button className="player-icon player-secondary" type="button" aria-label="Track options" aria-haspopup="dialog"
+            onClick={() => onPanel({ name: 'track-options' })}><Icon name="more" /></button>
         </div>
-      </div>
-      <div className="player-extra">
-        <button className="library-button" type="button" onClick={() => onPanel({ name: 'queue' })}>Queue</button>
-        <button className="player-icon" type="button" aria-label="Track options" aria-haspopup="dialog"
-          onClick={() => onPanel({ name: 'track-options' })}><Icon name="more" /></button>
       </div>
       {videoPending && <p className="player-notice" role="status">Looking for a music video…</p>}
       {videoMode && (videoError || (catalogVideo && !catalogVideo.url)) && (
