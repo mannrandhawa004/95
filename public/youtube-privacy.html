@@ -8,8 +8,8 @@
 </head>
 <body>
   <h1>YouTube connection privacy</h1>
-  <p>Record Wall uses YouTube API Services to read the channel name, playlists, track order, video titles, and thumbnails for the Google account you connect. Google handles sign-in and consent. Record Wall requests read-only access to show your playlists and play their available videos in YouTube's embedded player.</p>
-  <p>The browser tab keeps the access token and fetched playlist information in memory for the connected session. Disconnecting clears that data from Record Wall. Record Wall also saves its separate local playlists and preferences in your browser.</p>
+  <p>Record Wall uses read-only YouTube API Services access for music search and to show your channel name, playlists, and liked music. The Punjabi playlist uses YouTube video metadata, matching liked music, and tracks played in Record Wall while you are connected. Google handles sign-in and consent. Available videos play in YouTube's embedded player.</p>
+  <p>Record Wall stores the access token and its expiry in the browser tab’s session storage so the connection can survive a page refresh. Fetched results and playback counts stay in page memory. Record Wall stores your preferred artist and recent searches in your browser. When you add a public YouTube video to a local playlist, Record Wall stores its video reference in your browser. You can remove it from that playlist.</p>
   <p>You can revoke access from <a href="https://myaccount.google.com/connections">your Google Account connections</a>. The <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and <a href="https://policies.google.com/privacy">Google Privacy Policy</a> apply to the YouTube connection.</p>
   <p><a href="./">Back to Record Wall</a></p>
 </body>

@@ -32,10 +32,6 @@ async function requestCatalog(endpoint, query, signal) {
   return result.results;
 }
 
-export function searchWall(term) {
-  return covers.filter((record) => matchesText(record, term));
-}
-
 export function matchesText(record, term) {
   const words = normalize(term).split(' ');
   const description = normalize([record.title, record.artist, record.album, record.genre, record.mood].filter(Boolean).join(' '));
@@ -62,18 +58,6 @@ function songRecord(track) {
     color: catalogRecordColor(track.trackId),
     apple,
   };
-}
-
-export async function searchSongs(term, signal) {
-  const catalog = await requestCatalog('search', { term, entity: 'song', limit: '30' }, signal);
-  const matches = new Map(searchWall(term).map((record) => [record.id, record]));
-
-  for (const track of catalog) {
-    const record = songRecord(track);
-    if (record) matches.set(record.id, record);
-  }
-
-  return [...matches.values()];
 }
 
 export async function lookupSong(id, signal) {

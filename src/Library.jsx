@@ -1,13 +1,15 @@
-import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { searchSongs, searchWall } from './catalog.js';
+import React, { useEffect, useRef, useState } from 'react';
 import { Filters, QueueView, Related, SavedTracks, ShareLink, Shortcuts } from './LibraryViews.jsx';
 import Popup from './Popup.jsx';
+import PunjabiPlaylist from './PunjabiPlaylist.jsx';
 import { cleanSearchTerm } from './preferences.js';
-import { isYouTubeTrack } from './records.js';
+import { canSaveTrack, isPublicYouTubeTrack, isYouTubeTrack } from './records.js';
 import TrackRow from './TrackRow.jsx';
-import YouTubePlaylists from './YouTubePlaylists.jsx';
+import YouTubePlaylists, { useYouTubeLibrary } from './YouTubePlaylists.jsx';
+import { lookupPublicYouTubeTracks, searchYouTubeMusic, youtubeRequestMessage } from './youtube.js';
 
-const libraryTabs = [['playlists', 'Playlists'], ['youtube', 'YouTube'], ['favorites', 'Favorites'], ['recent', 'Recent'], ['queue', 'Queue']];
+const libraryTabs = [['playlists', 'Playlists'], ['punjabi', 'Punjabi'], ['youtube', 'YouTube'], ['favorites', 'Favorites'], ['recent', 'Recent'], ['queue', 'Queue']];
+const uploadDateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 
 function LibraryIcon({ name }) {
   return (
@@ -46,68 +48,76 @@ export default function Library({
   panel, onPanel, playlists, storageAvailable, onPlay, onShowOnWall, onSave, onCreate, onAdd, onRemove,
   selected, favorites, recent, filters, onFilters, onFavorite, queue, shuffle, repeat,
   onShuffle, onRepeat, onQueue, onRemoveQueued, onReorder,
-  searchHistory, onRememberSearch, onClearSearchHistory, youtubeActive,
+  searchHistory, onRememberSearch, onClearSearchHistory, youtubeActive, youtubeListening, punjabiArtist, onPunjabiArtist,
 }) {
   const [query, setQuery] = useState('');
+  const [punjabiOnly, setPunjabiOnly] = useState(true);
+  const [newest, setNewest] = useState(false);
   const [search, setSearch] = useState(null);
   const [message, setMessage] = useState('');
+  const [playlistVideos, setPlaylistVideos] = useState(null);
+  const youtubeLibrary = useYouTubeLibrary(youtubeActive);
   const request = useRef(null);
-  const historyRevision = useRef(0);
-  const playlist = panel?.playlistId && playlists.find((list) => list.id === panel.playlistId);
+  const playlist = panel?.name === 'playlists' ? playlists.find((list) => list.id === panel.playlistId) : null;
+  const playlistTracks = playlist?.tracks.map((track) => (youtubeActive && playlistVideos?.id === playlist.id
+    ? playlistVideos.tracks.get(track.youtube) ?? track : track));
   const searchInput = useRef(null);
   const queued = new Set(queue.map((record) => record.id));
 
-  useEffect(() => () => request.current?.controller.abort(), []);
+  useEffect(() => () => request.current?.abort(), []);
   useEffect(() => {
-    if (panel?.name === 'search') searchInput.current?.focus();
-  }, [panel?.name]);
+    if (panel?.name === 'search' && youtubeActive) searchInput.current?.focus();
+    else {
+      request.current?.abort();
+      request.current = null;
+      setSearch((current) => !youtubeActive || current?.loading ? null : current);
+    }
+  }, [panel?.name, youtubeActive]);
+  useEffect(() => {
+    if (youtubeActive && panel?.name === 'youtube' && ['search', 'punjabi'].includes(panel.back)) onPanel({ name: panel.back });
+  }, [youtubeActive, panel, onPanel]);
+  useEffect(() => {
+    if (!youtubeActive) {
+      setPlaylistVideos(null);
+      return;
+    }
+    const videos = playlist?.tracks.filter(isPublicYouTubeTrack).map((track) => track.youtube);
+    if (!videos?.length) return;
+    const controller = new AbortController();
+    lookupPublicYouTubeTracks(videos, controller.signal).then((tracks) => {
+      if (!controller.signal.aborted) setPlaylistVideos({ id: playlist.id, tracks });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [playlist, youtubeActive]);
   useEffect(() => {
     if (!message) return;
     const timer = window.setTimeout(() => setMessage(''), 3500);
     return () => window.clearTimeout(timer);
   }, [message]);
 
-  function runSearch(term, submitted = false) {
-    if (submitted) onRememberSearch(term);
-    const current = request.current;
-    if (current?.term === term && !current.controller.signal.aborted) return;
-    current?.controller.abort();
-    const controller = new AbortController();
-    request.current = { term, controller };
-    const revision = historyRevision.current;
-    const local = searchWall(term);
-    setMessage('');
-    setSearch({ term, results: local, loading: true });
-    searchSongs(term, controller.signal).then((results) => {
-      if (controller.signal.aborted) return;
-      setSearch({ term, results, loading: false });
-      if (results.length && !submitted && revision === historyRevision.current) onRememberSearch(term);
-    }).catch(() => {
-      if (controller.signal.aborted) return;
-      request.current = null;
-      setSearch({ term, results: local, loading: false, failed: true });
-      if (local.length && !submitted && revision === historyRevision.current) onRememberSearch(term);
-    });
+  function clearResults() {
+    request.current?.abort();
+    request.current = null;
+    setSearch(null);
   }
-
-  const searchAsTyped = useEffectEvent((term) => runSearch(term));
-
-  useEffect(() => {
-    if (panel?.name !== 'search') return;
-    const term = cleanSearchTerm(query);
-    if (request.current?.term !== term) request.current?.controller.abort();
-    if (!term) {
-      request.current = null;
-      setSearch(null);
-      return;
-    }
-    const timer = window.setTimeout(() => searchAsTyped(term), 350);
-    return () => window.clearTimeout(timer);
-  }, [query, panel?.name]);
 
   function searchFor(term) {
     setQuery(term);
-    runSearch(term, true);
+    if (!youtubeActive) {
+      onPanel({ name: 'youtube', back: 'search' });
+      return;
+    }
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    onRememberSearch(term);
+    setMessage('');
+    setSearch({ term, results: [], loading: true });
+    searchYouTubeMusic(term, { punjabi: punjabiOnly, newest, preferredArtist: punjabiArtist }, controller.signal).then((results) => {
+      if (!controller.signal.aborted) setSearch({ term, results });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setSearch({ term, results: [], error: youtubeRequestMessage(error) });
+    });
   }
 
   function submitSearch(event) {
@@ -117,7 +127,6 @@ export default function Library({
   }
 
   function clearSearchHistory() {
-    historyRevision.current += 1;
     onClearSearchHistory();
     searchInput.current?.focus();
   }
@@ -128,9 +137,10 @@ export default function Library({
   }
 
   const heading = {
-    search: 'Search music',
+    search: 'Search YouTube music',
     playlists: playlist?.name || 'Your playlists',
-    youtube: 'YouTube playlists',
+    punjabi: 'Punjabi playlist',
+    youtube: 'YouTube library',
     save: 'Add to playlist',
     favorites: 'Favorites',
     recent: 'Recently played',
@@ -172,16 +182,33 @@ export default function Library({
                   onClick={() => onPanel({ name: 'shortcuts' })}>?</button>
               </nav>
             )}
-            {panel.name === 'search' && (
+            {panel.name === 'search' && youtubeActive && <>
               <form className="song-search" role="search" onSubmit={submitSearch}>
                 <label className="search-field">
                   <LibraryIcon name="search" />
                   <input ref={searchInput} type="search" aria-label="Search songs or artists" placeholder="Song or artist"
-                    value={query} maxLength={120} onChange={(event) => setQuery(event.target.value)} />
+                    value={query} maxLength={120} onChange={(event) => { setQuery(event.target.value); clearResults(); }} />
                 </label>
-                <button className="library-primary" type="submit" disabled={!query.trim()}>Search</button>
+                <button className="library-primary" type="submit" disabled={!query.trim() || search?.loading}>Search</button>
               </form>
-            )}
+              <div className="library-actions youtube-search-options">
+                <div className="library-actions" role="group" aria-label="Search language">
+                  <button className="library-button filter-chip" type="button" aria-pressed={punjabiOnly}
+                    onClick={() => { if (!punjabiOnly) clearResults(); setPunjabiOnly(true); }}>Punjabi</button>
+                  <button className="library-button filter-chip" type="button" aria-pressed={!punjabiOnly}
+                    onClick={() => { if (punjabiOnly) clearResults(); setPunjabiOnly(false); }}>All music</button>
+                </div>
+                <select aria-label="Sort YouTube results" value={newest ? 'newest' : 'relevance'}
+                  onChange={(event) => { setNewest(event.target.value === 'newest'); clearResults(); }}>
+                  <option value="relevance">Top matches</option>
+                  <option value="newest">Newest uploads</option>
+                </select>
+              </div>
+            </>}
+            {(panel.name === 'search' || panel.name === 'punjabi') && !youtubeActive && <>
+              <p className="library-hint">Connect YouTube to {panel.name === 'search' ? 'search for music' : 'load your Punjabi playlist'}.</p>
+              <button className="library-primary" type="button" onClick={() => onPanel({ name: 'youtube', back: panel.name })}>Connect YouTube</button>
+            </>}
             {panel.name === 'search' && searchHistory.length > 0 && (
               <section className="recent-searches" aria-labelledby="recent-searches-title">
                 <div className="recent-searches-heading">
@@ -203,8 +230,13 @@ export default function Library({
             {panel.name === 'shortcuts' && <Shortcuts />}
             {panel.name === 'favorites' && <SavedTracks tracks={favorites} onPlay={onPlay} onFavorite={onFavorite} />}
             {panel.name === 'youtube' && (
-              <YouTubePlaylists connected={youtubeActive} onShowOnWall={onShowOnWall}
+              <YouTubePlaylists connected={youtubeActive} library={youtubeLibrary} listening={youtubeListening} onShowOnWall={onShowOnWall}
                 onPlay={(track, tracks) => onPlay(track, { queue: tracks })} />
+            )}
+            {panel.name === 'punjabi' && youtubeActive && (
+              <PunjabiPlaylist artist={punjabiArtist} onArtist={onPunjabiArtist} liked={youtubeLibrary.liked.result?.data ?? []}
+                listening={youtubeListening} onPlay={(track, tracks) => onPlay(track, { queue: tracks })}
+                onShowOnWall={onShowOnWall} onSave={onSave} />
             )}
             {panel.name === 'recent' && <SavedTracks tracks={recent} recent onPlay={onPlay} />}
             {panel.name === 'queue' && <QueueView queue={queue} selected={selected} shuffle={shuffle} repeat={repeat}
@@ -215,26 +247,28 @@ export default function Library({
             )}
             {panel.name === 'track-options' && selected && (
               <div className="library-actions">
-                {isYouTubeTrack(selected)
-                  ? <a className="library-button" href={`https://www.youtube.com/watch?v=${selected.youtube}`} target="_blank" rel="noopener noreferrer">Open on YouTube</a>
-                  : <button className="library-button" type="button" onClick={() => onPanel({ name: 'share' })}>Share track</button>}
+                {canSaveTrack(selected) && <button className="library-button" type="button" onClick={() => onSave(selected)}>Add to playlist</button>}
+                {!isYouTubeTrack(selected) && <button className="library-button" type="button" onClick={() => onPanel({ name: 'share' })}>Share track</button>}
+                <a className="library-button" href={panel.watchUrl} target="_blank" rel="noopener noreferrer">{panel.watchLabel}</a>
                 {selected.apple && <button className="library-button" type="button" onClick={() => onPanel({ name: 'related' })}>Related tracks</button>}
               </div>
             )}
-            {panel.name === 'search' && search && (
+            {panel.name === 'search' && youtubeActive && search && (
               <>
                 {search.loading && <p className="library-hint" role="status">Searching for “{search.term}”…</p>}
-                {search.failed && <p className="library-hint" role="status">The music catalog is unavailable. Try your search again.</p>}
-                {!search.loading && !search.failed && !search.results.length &&
-                  <p className="library-hint" role="status">No songs found for “{search.term}”.</p>}
+                {search.error && <p className="library-hint" role="alert">{search.error}</p>}
+                {!search.loading && !search.error && !search.results.length &&
+                  <p className="library-hint" role="status">No {punjabiOnly ? 'Punjabi ' : ''}songs found on YouTube for “{search.term}”.</p>}
                 {!search.loading && search.results.length > 0 && (
                   <div className="search-result-actions">
                     <button className="library-button" type="button" onClick={() => onShowOnWall(search.results)}>Show on wall</button>
                   </div>
                 )}
                 <ul className="track-list">
-                  {search.results.map((track) => (
-                    <TrackRow key={track.id} track={track} onPlay={() => onPlay(track, { queue: search.results })}>
+                  {search.results.map((track) => {
+                    const uploaded = Date.parse(track.publishedAt);
+                    return <TrackRow key={track.id} track={track} detail={Number.isFinite(uploaded) ? `Uploaded ${uploadDateFormat.format(uploaded)}` : undefined}
+                      onPlay={() => onPlay(track, { queue: search.results })}>
                       <div className="queue-row-actions">
                         <button className="library-button" type="button" disabled={queued.has(track.id)}
                           aria-label={`Add ${track.title} to queue`} onClick={() => onQueue(track)}>
@@ -243,8 +277,8 @@ export default function Library({
                         <button className="library-button" type="button" aria-label={`Add ${track.title} to playlist`}
                           onClick={() => onSave(track)}>Add</button>
                       </div>
-                    </TrackRow>
-                  ))}
+                    </TrackRow>;
+                  })}
                 </ul>
               </>
             )}
@@ -253,7 +287,7 @@ export default function Library({
               <>
                 {panel.back && (
                   <button className="library-button" type="button" onClick={() => onPanel({ name: panel.back })}>
-                    {panel.back === 'search' ? 'Back to search' : 'Back to related tracks'}
+                    {{ search: 'Back to search', related: 'Back to related tracks', punjabi: 'Back to Punjabi playlist' }[panel.back]}
                   </button>
                 )}
                 <p className="library-hint">{panel.track.title} · {panel.track.artist}</p>
@@ -282,15 +316,15 @@ export default function Library({
               <>
                 <div className="playlist-menu">
                   <button className="library-button" type="button" onClick={() => onPanel({ name: 'playlists' })}>All playlists</button>
-                  {playlist.tracks.length > 0 &&
-                    <button className="library-primary" type="button" onClick={() => onPlay(playlist.tracks[0], { playlistId: playlist.id })}>
+                  {playlistTracks.length > 0 &&
+                    <button className="library-primary" type="button" onClick={() => onPlay(playlistTracks[0], { queue: playlistTracks })}>
                       Play playlist
                     </button>}
                 </div>
-                {playlist.tracks.length === 0 && <p className="library-hint">Search for a song and add it to this playlist.</p>}
+                {playlistTracks.length === 0 && <p className="library-hint">Search for a song and add it to this playlist.</p>}
                 <ol className="track-list">
-                  {playlist.tracks.map((track) => (
-                    <TrackRow key={track.id} track={track} onPlay={() => onPlay(track, { playlistId: playlist.id })}>
+                  {playlistTracks.map((track) => (
+                    <TrackRow key={track.id} track={track} onPlay={() => onPlay(track, { queue: playlistTracks })}>
                       <button className="library-button" type="button" aria-label={`Remove ${track.title} from ${playlist.name}`}
                         onClick={() => onRemove(playlist.id, track.id)}>Remove</button>
                     </TrackRow>

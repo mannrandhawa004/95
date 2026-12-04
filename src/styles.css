@@ -118,18 +118,20 @@ button{font:inherit;color:inherit}
 .player-track{flex:1;min-width:0;font-size:12px}
 .player-track strong,.player-track span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player-track span{color:#51525a;font-size:10px;margin-top:1px}
-.player-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;margin:5px 0 0}
+.player-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 6px;margin-top:5px}
 .player-navigation,.player-actions{display:flex;gap:2px;align-items:center}
-.player-actions{margin-inline-start:auto;justify-content:flex-end;flex-wrap:wrap;max-width:100%}
+.player-actions{margin-inline-start:auto}
+.player-actions .library-button{padding-inline:6px}
+.player-actions .library-button svg{display:none;width:16px;height:16px;fill:currentColor}
 .player-icon,.player-close{display:grid;place-items:center;width:30px;height:30px;flex:none;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer}
 .player-icon:hover:not(:disabled),.player-close:hover{background:#17181c14}
 .player-icon:disabled{opacity:.4;cursor:default}
 .player-icon svg,.player-close svg{width:14px;height:14px;fill:currentColor}
+.player-controls .player-icon{height:32px}
+.player-controls .player-play{width:32px;background:var(--ink);color:#fff}
+.player-controls .player-play:hover:not(:disabled){background:#3a3550}
 .player-notice{margin:3px 0 4px;color:#51525a;font-size:11px;text-align:center}
-.player-links{display:flex;justify-content:center;gap:10px;font:500 10px var(--ui);padding-bottom:2px}
-.player-links a{color:var(--ink);text-underline-offset:2px}
-.listen-button{gap:4px;padding:5px 10px;font-size:11px}
-.listen-button svg{width:12px;height:12px;fill:currentColor}
+.player-notice a{color:var(--ink);text-underline-offset:2px}
 
 
 .library-launchers{position:absolute;top:14px;right:clamp(12px,4vw,56px);z-index:12;display:flex;gap:7px}
@@ -160,6 +162,8 @@ button{font:inherit;color:inherit}
 .audio-popup{inset:0;width:min(400px,calc(100% - 28px));max-height:calc(100dvh - 28px);margin:auto}
 .song-search,.playlist-form{display:flex;min-width:0;align-items:center;gap:8px}
 .song-search{margin-bottom:10px}
+.youtube-search-options{justify-content:space-between;margin-bottom:10px}
+.youtube-search-options select{min-height:32px;padding:0 7px;border:1px solid #17181c25;border-radius:6px;background:#fff;color:var(--ink);font:600 11px var(--ui)}
 .library input{min-width:0;flex:1;padding:8px 9px;border:1px solid #17181c26;border-radius:6px;background:#fff;color:var(--ink);font:500 14px/1.1 var(--ui);user-select:text}
 .search-field{display:flex;flex:1;min-width:0;align-items:center;gap:7px;padding:0 9px;border:1px solid #17181c30;border-radius:8px;background:#fff}
 .search-field svg{color:#5c5669}
@@ -178,6 +182,9 @@ button{font:inherit;color:inherit}
 .library-heading h2{min-width:0;margin:0;overflow-wrap:anywhere;font-size:19px;font-weight:800}
 .playlist-menu{margin-bottom:8px}
 .youtube-account{min-width:0;font-size:12px;overflow-wrap:anywhere}
+.youtube-library-views{padding-top:9px;border-top:1px solid #17181c15}
+.youtube-playlist-link{margin:8px 0;font-size:12px}
+.youtube-playlist-link summary{width:fit-content;color:#534b64;cursor:pointer}
 .youtube-playlist-title{margin:12px 0 8px;font-size:15px;overflow-wrap:anywhere}
 .youtube-playlist-actions{margin-bottom:8px}
 .youtube-privacy{margin-top:12px;font-size:11px}
@@ -292,13 +299,18 @@ a.library-button{text-decoration:none}
     box-shadow:0 -7px 32px -14px #17181c75;
   }
   .player-collapse{display:grid}
-  .player-icon,.player-close,.player-actions .library-button,.player-actions .library-primary{
+  .player-icon,.player-close,.player-actions .library-button{
     min-width:44px;min-height:44px;
   }
   .player-details{gap:4px}
   .player-track{overflow-wrap:anywhere}
-  .player-collapsed .player-secondary,.player-collapsed .player-media,
-  .player-collapsed .player-links,.player-collapsed .player-notice{display:none}
+  .player-collapsed .player-secondary,.player-collapsed .player-media,.player-collapsed .player-notice{display:none}
   .player-collapsed .player-banner .player-art{width:40px;height:40px}
   .player-collapsed .player-banner{padding:3px 5px}
+}
+
+@media (max-width:359px){
+  .player-actions .library-button{width:44px;padding:0}
+  .player-actions .library-button span{display:none}
+  .player-actions .library-button svg{display:block}
 }

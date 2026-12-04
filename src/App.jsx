@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Artwork, { ArtworkContext } from './Artwork.jsx';
 import { artworkKey, findArtwork, loadWallArtwork, lookupSong, matchesText, recordImage } from './catalog.js';
-import { covers, isYouTubeTrack, recordInk, roomImage, shelf } from './records.js';
+import { canSaveTrack, covers, isYouTubeTrack, recordInk, roomImage, shelf } from './records.js';
 import Library from './Library.jsx';
 import Player from './Player.jsx';
 import { readPlaylists, writePlaylists } from './playlists.js';
@@ -88,6 +88,7 @@ function Shelf({ layout, selected, records, startAtBeginning, onSelect }) {
     <div id="spines" ref={shelfRef} style={{ left: layout.shelfLeft, width: layout.shelfWidth }} aria-label="Record shelf" role="group">
       <div className="spine-row" style={{ width: contentWidth }}>
         {records.map((record, index) => {
+          const label = record.album || record.title;
           const height = 101 + (index * 37) % 11;
           const isSelected = selected?.id === record.id;
           const style = {
@@ -101,11 +102,11 @@ function Shelf({ layout, selected, records, startAtBeginning, onSelect }) {
             <button
               key={record.id} type="button" className={`sp ${isSelected ? 'out' : ''}`}
               style={style} onClick={() => onSelect(record)} aria-pressed={isSelected}
-              aria-label={`${record.album || record.title} by ${record.artist}`}
+              aria-label={`${label} by ${record.artist}`}
             >
-              <span className="lbl"><b>{record.album || record.title}</b><i>{record.artist}</i></span>
+              <span className="lbl"><b>{label}</b><i>{record.artist}</i></span>
               <span className="ring" aria-hidden="true" />
-              <span className="tip" aria-hidden="true"><b>{record.album || record.title}</b><span>{record.artist}</span></span>
+              <span className="tip" aria-hidden="true"><b>{label}</b><span>{record.artist}</span></span>
             </button>
           );
         })}
@@ -130,6 +131,7 @@ export default function App() {
   const [wallLoading, setWallLoading] = useState(true);
   const [wallView, setWallView] = useState(null);
   const youtubeActive = useSyncExternalStore(subscribeToYouTube, youtubeConnected);
+  const [youtubeListening, setYouTubeListening] = useState(() => new Map());
   const [dragOffset, setDragOffset] = useState(null);
   const drag = useRef(null);
   const lastWheel = useRef(-Infinity);
@@ -241,8 +243,8 @@ export default function App() {
   }
 
   function openSave(track) {
-    if (isYouTubeTrack(track)) return;
-    setPanel((current) => ({ name: 'save', track, back: ['search', 'related'].includes(current?.name) ? current.name : null }));
+    if (!canSaveTrack(track)) return;
+    setPanel((current) => ({ name: 'save', track, back: ['search', 'related', 'punjabi'].includes(current?.name) ? current.name : null }));
   }
 
   function addToQueue(record) {
@@ -281,9 +283,21 @@ export default function App() {
 
   function recordPlayback(record) {
     const at = Date.now();
+    if (isYouTubeTrack(record) && youtubeConnected()) {
+      setYouTubeListening((current) => {
+        const listening = new Map(current);
+        const id = record.youtube;
+        listening.set(id, {
+          track: { ...record, id: `yt-${id}` },
+          at,
+          count: (current.get(id)?.count ?? 0) + 1,
+        });
+        return listening;
+      });
+    }
     setPreferences((current) => ({
       ...current,
-      recent: [{ track: record, at }, ...current.recent.filter((entry) => entry.track.id !== record.id)].slice(0, 20),
+      recent: [{ track: record, at }, ...current.recent.filter(({ track }) => track.id !== record.id)].slice(0, 20),
     }));
   }
 
@@ -310,6 +324,7 @@ export default function App() {
 
   useEffect(() => {
     if (!youtubeActive && hadYouTube.current) {
+      setYouTubeListening(new Map());
       if (isYouTubeTrack(selected)) returnToWall();
       if (wallResults?.some(isYouTubeTrack)) showCollection();
       pendingQueue.current = pendingQueue.current.filter((track) => !isYouTubeTrack(track));
@@ -588,7 +603,8 @@ export default function App() {
                 })}
               </div>
               <div id="cap" aria-live="polite">
-                {focused ? <><div className="ar">{focused.artist}</div><div>{focused.album || focused.title}</div><div className="yr">{focused.year}</div></>
+                {focused ? <><div className="ar">{focused.artist}{isYouTubeTrack(focused) && focused.artist !== 'YouTube' ? ' · YouTube' : ''}</div>
+                  <div>{focused.album || focused.title}</div><div className="yr">{focused.year}</div></>
                   : <div>{visibleShelf.length ? 'Matches are on the shelf.' : 'No records match these filters.'}</div>}
               </div>
               {focused && !isYouTubeTrack(focused) && (
@@ -640,15 +656,16 @@ export default function App() {
           repeat={repeat === 'all' && queue.length === 1 && queue[0].id === selected.id ? 'one' : repeat}
           onPreference={updatePreference}
           favorite={likedIds.has(selected.id)} onFavorite={() => toggleFavorite(selected)}
-          onPanel={setPanel} onSave={openSave} onClose={returnToWall}
+          onPanel={setPanel} onClose={returnToWall}
           onShowVideo={(value) => setSelection((current) => current ? { ...current, showVideo: value } : current)} />
       )}
       <Library panel={panel} onPanel={setPanel} playlists={playlists} storageAvailable={storageAvailable}
-        youtubeActive={youtubeActive}
+        youtubeActive={youtubeActive} youtubeListening={youtubeListening}
+        punjabiArtist={preferences.punjabiArtist} onPunjabiArtist={(punjabiArtist) => updatePreference({ punjabiArtist })}
         searchHistory={preferences.searchHistory} onRememberSearch={rememberSearch}
         onClearSearchHistory={() => updatePreference({ searchHistory: [] })}
-        onPlay={playFromLibrary} onShowOnWall={showResultsOnWall} onSave={openSave}
         onCreate={createPlaylist} onAdd={addToPlaylist} onRemove={removeFromPlaylist}
+        onPlay={playFromLibrary} onShowOnWall={showResultsOnWall} onSave={openSave}
         selected={selected} favorites={favorites} recent={recent} filters={filters} onFilters={(value) => updatePreference({ filters: value })}
         onFavorite={toggleFavorite} queue={queue} shuffle={shuffle} repeat={repeat} onShuffle={changeShuffle}
         onRepeat={(value) => updatePreference({ repeat: value })} onQueue={addToQueue} onRemoveQueued={removeFromQueue} onReorder={reorderQueue} />

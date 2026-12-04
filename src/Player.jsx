@@ -42,6 +42,8 @@ function Icon({ name }) {
     next: 'M11 3h2v10h-2zM2 3v10l8-5z',
     play: 'M4 2.5v11l9.5-5.5z',
     pause: 'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z',
+    video: 'M2 3h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zm0 1.5v7h12v-7zm4.5 1 4.5 2.5-4.5 2.5z',
+    queue: 'M2 3h12v1.5H2zm0 4h12v1.5H2zm0 4h7v1.5H2z',
     close: 'M3 4.4 4.4 3 8 6.6 11.6 3 13 4.4 9.4 8l3.6 3.6-1.4 1.4L8 9.4 4.4 13 3 11.6 6.6 8z',
     heart: 'M8 13.6 2.5 8.1a3.5 3.5 0 0 1 5-5l.5.5.5-.5a3.5 3.5 0 0 1 5 5z',
     more: 'M4 8a1 1 0 1 1-2 0 1 1 0 0 1 2 0m5 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0m5 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0',
@@ -59,7 +61,7 @@ function formatTime(seconds) {
 
 export default function Player({
   ref, record, play, showVideo, playing, onPlaying, onPlayback, onStep,
-  canPrevious, canNext, volume, muted, repeat, onPreference, favorite, onFavorite, onPanel, onSave, onClose, onShowVideo,
+  canPrevious, canNext, volume, muted, repeat, onPreference, favorite, onFavorite, onPanel, onClose, onShowVideo,
 }) {
   const imported = isYouTubeTrack(record);
   const [videoMode, setVideoMode] = useState(Boolean(play || showVideo));
@@ -80,9 +82,11 @@ export default function Player({
   const videoPending = videoMode && !youtubeId && !catalogVideo;
   const hasVideo = showYouTube || showCatalogVideo;
   const showBanner = !videoVisible || !hasVideo;
+  const videoLabel = videoVisible && hasVideo ? 'Hide video' : 'Show video';
   const watchUrl = youtubeId
     ? `https://www.youtube.com/watch?v=${youtubeId}`
     : `https://www.youtube.com/results?search_query=${encodeURIComponent(`${record.title} ${record.artist} official music video`)}`;
+  const watchLabel = youtubeId ? 'Open on YouTube' : 'Find on YouTube';
   const advance = useEffectEvent((target) => {
     if (repeat === 'one') {
       target.seekTo(0, true);
@@ -224,7 +228,10 @@ export default function Player({
           onStateChange({ data, target }) {
             if (!active) return;
             updatePlayback(data);
-            if (data === api.PlayerState.ENDED) advance(target ?? player.current);
+            if (data === api.PlayerState.ENDED) {
+              reported = false;
+              advance(target ?? player.current);
+            }
           },
           onAutoplayBlocked() {
             if (!active) return;
@@ -295,43 +302,31 @@ export default function Player({
         <div className="player-navigation">
           <button className="player-icon" type="button" aria-label="Previous track" disabled={!canPrevious}
             onClick={() => onStep(-1, videoMode, videoVisible)}><Icon name="previous" /></button>
-          {showYouTube && (
-            <button className="player-icon" type="button" aria-label={playing ? 'Pause video' : 'Play video'}
-              disabled={!ready} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
-          )}
+          <button className="player-icon player-play" type="button" aria-label={playing ? 'Pause' : 'Play'}
+            disabled={videoMode && (!showYouTube || !ready)} onClick={toggle}><Icon name={playing ? 'pause' : 'play'} /></button>
           <button className="player-icon" type="button" aria-label="Next track" disabled={!canNext}
             onClick={() => onStep(1, videoMode, videoVisible)}><Icon name="next" /></button>
         </div>
         <div className="player-actions">
-          {showBanner && !videoMode && !playing && (
-            <button className="library-primary listen-button" type="button" onClick={() => changeVideoMode(true, false)}>
-              <Icon name="play" /> Play
-            </button>
-          )}
-          <button className="library-button player-secondary" type="button" onClick={switchMode}>
-            {videoVisible && hasVideo ? 'Hide video' : 'Show video'}
+          <button className="library-button player-secondary" type="button" aria-label={videoLabel} title={videoLabel} onClick={switchMode}>
+            <Icon name="video" /><span>{videoLabel}</span>
           </button>
-          <button className="library-button player-secondary" type="button" onClick={() => onPanel({ name: 'queue' })}>Queue</button>
-          {!imported && !showBanner && <button className="library-button player-secondary" type="button" onClick={() => onSave(record)}>Add to playlist</button>}
+          <button className="library-button player-secondary" type="button" aria-label="Queue" title="Queue"
+            onClick={() => onPanel({ name: 'queue' })}>
+            <Icon name="queue" /><span>Queue</span>
+          </button>
           <button className="player-icon player-secondary" type="button" aria-label="Track options" aria-haspopup="dialog"
-            onClick={() => onPanel({ name: 'track-options' })}><Icon name="more" /></button>
+            onClick={() => onPanel({ name: 'track-options', watchUrl, watchLabel })}><Icon name="more" /></button>
         </div>
       </div>
       {videoPending && <p className="player-notice" role="status">Looking for a music video…</p>}
       {videoMode && (videoError || (catalogVideo && !catalogVideo.url)) && (
         <p className="player-notice" role="status">
-          {videoError || catalogVideo.failed ? 'Video playback is unavailable here.' : 'No matching music video was found.'}
+          {videoError || catalogVideo.failed ? 'Video playback is unavailable here.' : 'No matching music video was found.'}{' '}
+          <a href={watchUrl} target="_blank" rel="noopener noreferrer">{watchLabel}</a>
         </p>
       )}
       {showYouTube && notice && <p className="player-notice" role="status">{notice}</p>}
-      {videoMode && (
-        <div className="player-links">
-          <a href={watchUrl} target="_blank" rel="noopener noreferrer">{record.youtube ? 'Open on YouTube' : 'Find on YouTube'}</a>
-        </div>
-      )}
-      {!record.youtube && showBanner && !videoPending && !catalogVideo?.url && (
-        <p className="player-notice"><a href={watchUrl} target="_blank" rel="noopener noreferrer">Search on YouTube</a></p>
-      )}
     </section>
   );
 }

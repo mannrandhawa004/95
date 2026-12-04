@@ -216,3 +216,13 @@ export function catalogRecordColor(trackId) {
 export function isYouTubeTrack(record) {
   return typeof record?.id === 'string' && record.id.startsWith('yt-');
 }
+
+export const youtubeVideoIdPattern = /^[A-Za-z0-9_-]{11}$/;
+
+export function isPublicYouTubeTrack(record) {
+  return record?.publicYouTube === true && youtubeVideoIdPattern.test(record.youtube ?? '') && record.id === `yt-${record.youtube}`;
+}
+
+export function canSaveTrack(record) {
+  return Boolean(record) && (!isYouTubeTrack(record) || isPublicYouTubeTrack(record));
+}

@@ -3,7 +3,7 @@ import { catalogRecordColor, isYouTubeTrack } from './records.js';
 const storageKey = 'record-wall.preferences.v1';
 const searchHistoryLimit = 5;
 
-export const savedPanels = ['playlists', 'search', 'favorites', 'recent', 'queue', 'filters', 'shortcuts'];
+export const savedPanels = ['playlists', 'search', 'punjabi', 'favorites', 'recent', 'queue', 'filters', 'shortcuts'];
 export const emptyFilters = { text: '', facets: [], favoritesOnly: false };
 const defaults = {
   volume: 70,
@@ -19,6 +19,7 @@ const defaults = {
   queue: [],
   queueOrder: [],
   searchHistory: [],
+  punjabiArtist: 'SMG',
 };
 
 export function validTrackId(id) {
@@ -62,6 +63,7 @@ export function readPreferences() {
     const saved = JSON.parse(window.localStorage.getItem(storageKey));
     if (!saved || typeof saved !== 'object') return defaults;
     const filters = saved.filters;
+    const searchHistory = recentSearches(saved.searchHistory);
     return {
       volume: Number.isFinite(saved.volume) ? Math.max(0, Math.min(100, saved.volume)) : defaults.volume,
       muted: saved.muted === true,
@@ -79,10 +81,11 @@ export function readPreferences() {
       favorites: restoreTracks(saved.favorites),
       recent: Array.isArray(saved.recent) ? saved.recent
         .filter((entry) => isTrack(entry?.track) && Number.isFinite(entry.at))
-        .slice(0, 20).map((entry) => ({ ...entry, track: restoredTrack(entry.track) })) : [],
+        .slice(0, 20).map((entry) => ({ track: restoredTrack(entry.track), at: entry.at })) : [],
       queue: restoreTracks(saved.queue),
       queueOrder: restoreTracks(saved.queueOrder),
-      searchHistory: recentSearches(saved.searchHistory),
+      searchHistory,
+      punjabiArtist: cleanSearchTerm(saved.punjabiArtist) || defaults.punjabiArtist,
     };
   } catch {
     return defaults;
