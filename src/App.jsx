@@ -641,7 +641,7 @@ export default function App() {
             </div>
             <div id="ttl" className="show" style={titleStyle}>
               <div className="ta">{selected.artist}</div>
-              <div className="tt">{selected.album || selected.title}</div>
+              <div className="tt" title={selected.album || selected.title}>{selected.album || selected.title}</div>
               <div className="tm">{selected.year}</div>
             </div>
           </>
